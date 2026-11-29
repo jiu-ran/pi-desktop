@@ -2554,6 +2554,9 @@
 .bash-hint[data-mode="exclude"] .bash-hint-mark { color: var(--accent); }
 .bash-hint[data-running] { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .bash-hint[data-running] .bash-hint-mark { color: var(--warn); }
+/* 「再按一次 Esc 停止」：和 shell 运行中的提示同一位置、同一形状，只是文案不同 */
+.bash-hint[data-tone="stop"] { background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.bash-hint[data-tone="stop"] .bash-hint-mark { color: var(--warn); }
 
 .ext-widgets { display: flex; flex-direction: column; gap: 6px; }
 .ext-widget { padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-1); }

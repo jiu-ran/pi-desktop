@@ -11,6 +11,7 @@ import SelectMenu from "../shared/SelectMenu.vue";
 import { filterCommands, mergeCommands, parseSlash, type SlashCommandItem } from "../../services/slash-commands.ts";
 import { PI_BUILTIN_COMMANDS, findPiCommand, terminalCommandNotice } from "../../shared/pi-commands.ts";
 import { bashEditorText, parseBashInput, setBashEditorText, toggleBashMode } from "../../shared/bash-input.ts";
+import { ESC_STOP_IDLE, ESC_STOP_WINDOW_MS, isEscStopArmed, pressEsc, type EscStopState } from "../../shared/esc-stop.ts";
 import { appSettings } from "../../services/settings.ts";
 import { openWorktreeDialog } from "../../services/worktree-dialog.ts";
 import { openMenu } from "../sidebar/ui.ts";
@@ -113,6 +114,40 @@ const dismissed = ref("");
 const options = ref<Array<{ value: string; label: string; hint?: string }>>([]);
 const optionsLoading = ref(false);
 const busy = ref(false);
+// 运行中连按两次 Esc 才停止：第一次只上膛并提示，避免误触把正在跑的任务停掉
+const escStop = ref<EscStopState>({ ...ESC_STOP_IDLE });
+const escStopArmed = computed(() => isEscStopArmed(escStop.value, Date.now()));
+let escStopTimer: number | undefined;
+
+function clearEscStopTimer(): void {
+  if (escStopTimer !== undefined) {
+    window.clearTimeout(escStopTimer);
+    escStopTimer = undefined;
+  }
+}
+
+function disarmEscStop(): void {
+  clearEscStopTimer();
+  if (escStop.value.armed) escStop.value = { ...ESC_STOP_IDLE };
+}
+
+/** 上膛后到点自动解除：提示条跟着消失，不用手动关 */
+function armEscStopTimer(): void {
+  clearEscStopTimer();
+  escStopTimer = window.setTimeout(() => {
+    escStopTimer = undefined;
+    escStop.value = { ...ESC_STOP_IDLE };
+  }, ESC_STOP_WINDOW_MS);
+}
+
+// 任务自己跑完了就不该再显示「再按一次 Esc 停止」
+watch(
+  () => Boolean(ws.value?.streaming),
+  (streaming) => {
+    if (!streaming) disarmEscStop();
+  },
+);
+onBeforeUnmount(clearEscStopTimer);
 const pathPicker = ref(false);
 const pathCursor = ref(0);
 const pathItems = ref<WorkspaceEntry[]>([]);
@@ -1343,6 +1378,7 @@ async function submit(): Promise<void> {
 }
 
 async function stop(): Promise<void> {
+  disarmEscStop();
   try {
     // 队列里的消息会一起被清空并回填到输入框（只有人写的那部分，不带附件标记）
     const returned = await workbench.stop();
@@ -1355,6 +1391,8 @@ async function stop(): Promise<void> {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
+  // 按了别的键就认为「刚才那次 Esc」不是要停任务（多半是在关补全 / 切输入法）
+  if (event.key !== "Escape") disarmEscStop();
   // 第一个 `!` 只切换 shell 模式，不进入输入框；`!` 再按一次切到 `!!`。
   if (event.key === "!" && !event.ctrlKey && !event.metaKey && !event.altKey) {
     const target = event.currentTarget as HTMLTextAreaElement | null;
@@ -1453,7 +1491,19 @@ function onKeydown(event: KeyboardEvent): void {
     void abortBash();
     return;
   }
-  if (event.key === "Escape" && ws.value?.streaming) stop();
+  if (event.key === "Escape" && ws.value?.streaming) {
+    event.preventDefault();
+    // 按住不放会一直发 keydown：那不是「再按一次」，不算第二下
+    if (event.repeat) return;
+    const result = pressEsc(escStop.value, Date.now());
+    escStop.value = result.state;
+    if (result.action === "stop") {
+      clearEscStopTimer();
+      void stop();
+    } else {
+      armEscStopTimer();
+    }
+  }
 }
 
 const offSet = bus.on("composer:set", ({ cwd, sessionFile, text }: { cwd: string; sessionFile?: string; text: string }) => {
@@ -1822,6 +1872,17 @@ async function abortBash(): Promise<void> {
           @pick="(item) => pick(item)"
         />
 
+        <div
+          v-if="escStopArmed"
+          class="bash-hint"
+          data-tone="stop"
+          role="status"
+        >
+          <span class="bash-hint-mark">■</span>
+          <span class="bash-hint-title">再按一次 Esc 停止当前任务</span>
+          <span class="bash-hint-key"><kbd>Esc</kbd> 停止 · 其它键取消</span>
+        </div>
+
         <div v-if="bashHint" class="bash-hint" :data-mode="bashHint.exclude ? 'exclude' : 'include'" :data-running="bashHint.running || undefined">
           <span class="bash-hint-mark">{{ bashHint.mark }}</span>
           <span class="bash-hint-title">{{ bashHint.title }}</span>
@@ -1981,7 +2042,7 @@ async function abortBash(): Promise<void> {
               align="right"
               @pick="(item) => (mode = item.value === 'steer' ? 'steer' : 'followUp')"
             />
-            <button v-if="ws?.streaming" class="send-btn stop" title="停止（Esc）" @click="stop">
+            <button v-if="ws?.streaming" class="send-btn stop" title="停止（连按两次 Esc）" @click="stop">
               <span v-html="icons.stop" />停止
             </button>
             <button
