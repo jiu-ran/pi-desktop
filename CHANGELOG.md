@@ -5,6 +5,12 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 修复
+
+- **对话里的 Markdown 标题突然变成巨字**：markstream 的标题字号读的是 `--ms-text-h1..h6`，默认值是 Tailwind 比例尺的 rem（`2.25rem` / `1.5rem`），而正文固定 13px —— 一级标题能到 27px、二级 24px，一个标题就占满两行。之前只覆盖了 `--ms-text-body` 和真 `<h1>` 标签的规则，markstream 实际渲染的是 `.heading-node.heading-2`，管不到。现在把 h1~h6 的字号、字重、行高、间距全部按正文节奏定死（17 / 15 / 13.5 / 13 / 13 / 12.5px），并在 `css-tokens` 检查里加了断言，防止再退回 rem 默认值。
+
 ## [0.9.13] - 2026-11-23
 
 > 这一版开始校验更新包签名，**需要手动升级一次**：≤0.9.10 的客户端不验签，从 0.9.11 起才会在下载后校验 `SHA256SUMS.txt.sig`。

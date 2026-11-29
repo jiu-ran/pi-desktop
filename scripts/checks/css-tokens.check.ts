@@ -66,3 +66,29 @@ assert.deepEqual(
   [],
   `这些 CSS 变量从来没定义过，相关声明会静默失效：\n${missing.map(([name, at]) => `  ${name} @ ${at}`).join("\n")}`,
 );
+
+/**
+ * markstream 的标题字号是 `var(--ms-text-h1..h6)`，默认值按 Tailwind 比例尺写在 rem 上
+ * （h1 2.25rem = 36px、h2 1.5rem = 24px）。正文只有 13px，一旦忘了覆盖这些变量，
+ * 标题就会突然「撑满两行」，而且不报错 —— 和上面那类静默失效是一回事。
+ *
+ * 注意 `.md :where(h1)` 那几条只对真 `<h1>` 标签生效，markstream 渲染的是
+ * `.heading-node.heading-2`，管不到，所以必须断言变量本身。
+ */
+{
+  const css = readFileSync(path.join(UI, "styles/conversation.css"), "utf8");
+  const block = css.match(/\.markstream-vue\.md,\s*\.md \.markstream-vue,\s*\.md\s*\{([\s\S]*?)\}/);
+  assert.ok(block, "conversation.css 里要有 markstream 排版变量的统一入口");
+
+  for (const level of [1, 2, 3, 4, 5, 6]) {
+    const value = block[1]!.match(new RegExp(`--ms-text-h${level}\s*:\s*([^;]+);`));
+    assert.ok(value, `缺少 --ms-text-h${level}：标题会退回 markstream 的 rem 默认值`);
+    const size = Number(value[1]!.trim().replace("px", ""));
+    assert.ok(Number.isFinite(size) && size > 0, `--ms-text-h${level} 要用 px 数值：${value[1]}`);
+    assert.ok(size <= 20, `--ms-text-h${level} = ${size}px 明显大于正文（13px），会把标题撑成巨字`);
+  }
+  const body = block[1]!.match(/--ms-text-body\s*:\s*([^;]+);/);
+  assert.ok(body, "缺少 --ms-text-body");
+  const h1 = Number(block[1]!.match(/--ms-text-h1\s*:\s*([\d.]+)px/)![1]);
+  assert.ok(h1 > Number(body[1]!.replace("px", "")), "h1 至少要比正文大一点");
+}

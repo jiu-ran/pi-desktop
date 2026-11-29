@@ -542,6 +542,36 @@
 .markstream-vue.md, .md .markstream-vue, .md {
   --ms-text-body: 13px;
   --ms-leading-body: 1.65;
+  /* 标题字号必须在这里显式给：markstream 默认是 Tailwind 比例尺的 rem 值
+     （h1 2.25rem = 36px、h2 1.5rem = 24px），而正文只有 13px，
+     不覆盖就会变成「一个二级标题占满两行」。下面 `.md :where(h1…)` 那几条只对
+     真 `<h1>` 标签生效，markstream 渲染的是 `.heading-node.heading-2`，管不到。 */
+  --ms-text-h1: 17px;
+  --ms-text-h2: 15px;
+  --ms-text-h3: 13.5px;
+  --ms-text-h4: 13px;
+  --ms-text-h5: 13px;
+  --ms-text-h6: 12.5px;
+  --ms-leading-h1: 1.4;
+  --ms-leading-h2: 1.45;
+  --ms-leading-h3: 1.5;
+  --ms-weight-h1: 600;
+  --ms-weight-h2: 600;
+  --ms-weight-h3: 600;
+  --ms-weight-h4: 600;
+  /* 默认标题间距是 em（h2 上 2em = 48px），跟着大字号一起放大，这里按正文节奏收。 */
+  --ms-flow-heading-1-mt: 16px;
+  --ms-flow-heading-1-mb: 6px;
+  --ms-flow-heading-2-mt: 16px;
+  --ms-flow-heading-2-mb: 6px;
+  --ms-flow-heading-3-mt: 14px;
+  --ms-flow-heading-3-mb: 5px;
+  --ms-flow-heading-4-mt: 12px;
+  --ms-flow-heading-4-mb: 4px;
+  --ms-flow-heading-5-mt: 10px;
+  --ms-flow-heading-5-mb: 4px;
+  --ms-flow-heading-6-mt: 10px;
+  --ms-flow-heading-6-mb: 4px;
   --ms-flow-paragraph-y: 0.6em;
   --ms-flow-list-y: 0.5em;
   --ms-flow-list-item-y: 0.15em;
