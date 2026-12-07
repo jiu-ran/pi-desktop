@@ -174,7 +174,7 @@ assert.equal(sessionProject(session({ title: "y", cwd: "" })), "未记录目录"
     /@mouseenter="cursor = indexOf\(item\); hoverPath\(item\.cwd \|\| group\.cwd\)"/,
     "指针停在会话行上时也显示这条会话的目录",
   );
-  assert.match(vue, /function hoverPath\(cwd: string\): void \{\n  if \(cwd\) revealPath\.value = cwd;/, "悬浮就直接显示，不用等");
+  assert.match(vue, /function hoverPath\(cwd: string\): void \{\s*if \(cwd\) revealPath\.value = cwd;/, "悬浮就直接显示，不用等（注意 \s 而不是 \n：仓库检出是 CRLF）");
   assert.match(vue, /\{\{ revealPath \|\| "按项目目录分组/, "路径展示在底部提示条里，不弹浮层盖住列表");
   assert.ok(!/all-sessions-path/.test(vue), "组头不该再常显目录路径");
   assert.ok(!/\.all-sessions-path\b/.test(css), "移除的路径样式不要留在 CSS 里");
