@@ -4,7 +4,6 @@ import {
   flattenGroups,
   groupAllSessions,
   openBlockedReason,
-  projectParentPath,
   sessionProject,
   type AllSessionItem,
 } from "../../packages/ui/src/shared/all-sessions.ts";
@@ -43,10 +42,6 @@ const skill = session({ title: "整理脚本", cwd: SKILL, timestamp: NOW - 300_
 assert.equal(sessionProject(newer), "pi-desktop", "项目名取 cwd 末段");
 assert.equal(sessionProject(session({ title: "x", cwd: "C:/work/a", project: "显式项目名" })), "显式项目名", "有 project 字段就用它");
 assert.equal(sessionProject(session({ title: "y", cwd: "" })), "未记录目录", "没有 cwd 时给兜底名字");
-assert.equal(projectParentPath(PI), "…/me/Desktop", "上级目录取两级");
-assert.equal(projectParentPath("D:\\WorkSpace\\Python\\Skill-env"), "…/WorkSpace/Python", "更深的路径也只留两级");
-assert.equal(projectParentPath("C:\\work"), "C:/", "没有上级目录名时给盘符");
-assert.equal(projectParentPath(""), "", "没有 cwd 时返回空串");
 
 // 分组：同一目录收到一组，组内时间倒序
 {
@@ -62,7 +57,7 @@ assert.equal(projectParentPath(""), "", "没有 cwd 时返回空串");
     "组内按时间倒序",
   );
   assert.equal(groups[0]!.latest, NOW, "组的 latest 取组里最新一条");
-  assert.equal(groups[0]!.parent, "…/me/Desktop", "组头带上级目录");
+  assert.equal(groups[0]!.cwd, PI, "组上保留完整目录，供鼠标悬浮看路径");
   assert.deepEqual(flattenGroups(groups).map((item) => item.title), ["新的对话", "旧的对话", "深色主题重排", "整理脚本"], "摊平顺序要和界面一致（键盘上下键走这个顺序）");
 }
 
@@ -81,8 +76,8 @@ assert.equal(projectParentPath(""), "", "没有 cwd 时返回空串");
   ]);
   assert.equal(groups.length, 2, "同名不同目录是两个项目");
   assert.deepEqual(groups.map((group) => group.project), ["demo", "demo"]);
-  // 上级目录只留两级：浅目录会把盘符带上，深目录从 WorkSpace 起算
-  assert.deepEqual(groups.map((group) => group.parent), ["…/me/Temp", "…/D:/work"]);
+  // 组头只显示目录名，同名项目靠悬浮提示里的完整路径区分
+  assert.deepEqual(groups.map((group) => group.cwd), ["C:\\Users\\me\\Temp\\demo", "D:\\work\\demo"]);
 }
 
 // 搜索：只留命中项，空组整组不出现，组间顺序按命中项重排
@@ -157,4 +152,25 @@ assert.equal(projectParentPath(""), "", "没有 cwd 时返回空串");
     /watch\(\s*\(\) => \[state\.activeCwd, workbench\.active\.value\?\.sessionFile\]/,
     "切换项目 / 会话时触发（含从「全部对话」跳过去的情况）",
   );
+}
+
+/**
+ * 组头只放「目录名」，路径靠悬浮看 —— 路径常显会把每个组头拉得很长，
+ * 而且和下面的会话标题挤在同一层，两层分不开。
+ *
+ * 同时钉住两层的视觉区别：组头有分隔线（是「一节」），会话行缩进（是「内容」）。
+ */
+{
+  const here = new URL("../../packages/ui/src/", import.meta.url);
+  const vue = readFileSync(new URL("components/overlays/AllSessions.vue", here), "utf8");
+  const css = readFileSync(new URL("styles/components.css", here), "utf8");
+  assert.match(vue, /class="all-sessions-group-head" :title="group\.cwd/, "组头要用悬浮提示给出完整目录");
+  assert.ok(!/all-sessions-path/.test(vue), "组头不该再常显目录路径");
+  assert.ok(!/\.all-sessions-path\b/.test(css), "移除的路径样式不要留在 CSS 里");
+  const head = css.match(/\.all-sessions-group-head\s*\{([^}]*)\}/);
+  assert.ok(head, "要有 .all-sessions-group-head 样式");
+  assert.match(head[1]!, /border-bottom: 1px solid var\(--line\)/, "组头要有一条分隔线，把目录和会话分成两层");
+  const item = css.match(/\.all-sessions-item\s*\{([^}]*)\}/);
+  assert.ok(item, "要有 .all-sessions-item 样式");
+  assert.match(item[1]!, /padding-left: 20px/, "会话行要缩进，看得出从属于上面的目录");
 }

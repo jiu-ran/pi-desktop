@@ -129,9 +129,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <div v-else-if="error" class="quick-open-state">读取失败：{{ error }}</div>
       <div class="palette-list quick-open-list all-sessions-list">
         <section v-for="group in groups" :key="group.key" class="all-sessions-group">
-          <header class="all-sessions-group-head" :title="group.cwd">
+          <header class="all-sessions-group-head" :title="group.cwd || group.project">
+            <span class="all-sessions-folder" v-html="icons.folder" />
             <span class="all-sessions-project">{{ group.project }}</span>
-            <span class="all-sessions-path">{{ group.parent }}</span>
             <span v-if="group.missing" class="all-sessions-tag missing">目录已不存在</span>
             <span class="all-sessions-count">{{ group.items.length }}</span>
           </header>

@@ -22,10 +22,8 @@ export interface AllSessionGroup {
   /** 归一化后的目录，用来把同一目录的会话收到一起（Windows 大小写 / 分隔符不敏感） */
   key: string;
   cwd: string;
-  /** 目录名，分组标题 */
+  /** 目录名，分组标题（完整路径放在悬浮提示里，不占行宽） */
   project: string;
-  /** 上级目录，用来区分同名项目 */
-  parent: string;
   /** 组里任一会话的项目目录都不存在 */
   missing: boolean;
   /** 组里最新的时间，组之间按它倒序 */
@@ -44,20 +42,6 @@ export function sessionProject(item: AllSessionItem): string {
   const cwd = (item.cwd ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
   const last = cwd.split("/").filter(Boolean).at(-1);
   return last || "未记录目录";
-}
-
-/**
- * 项目**上级目录**的紧凑写法：标题里已经有项目名了，这一栏只用来区分同名项目
- * （`…/jiuran/Temp` vs `…/work/Temp`），所以去掉最后一段、只留两级。
- *
- * 不猜 home 目录（界面拿不到），所以不显示 `~`，只缩短前缀。
- */
-export function projectParentPath(cwd?: string): string {
-  const parts = (cwd ?? "").replace(/\\/g, "/").split("/").filter(Boolean);
-  if (parts.length <= 1) return "";
-  const parent = parts.slice(0, -1);
-  if (parent.length === 1) return `${parent[0]}/`;
-  return `…/${parent.slice(-2).join("/")}`;
 }
 
 /** 一条会话是否命中搜索词：多个关键词要同时命中（标题 / 目录名 / 路径任意处）。 */
@@ -90,7 +74,6 @@ export function groupAllSessions(
         key,
         cwd: item.cwd ?? "",
         project: sessionProject(item),
-        parent: projectParentPath(item.cwd),
         missing: false,
         latest: 0,
         items: [],
