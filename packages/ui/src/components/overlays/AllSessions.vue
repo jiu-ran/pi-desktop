@@ -3,13 +3,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useKernel } from "../../kernel/use-kernel.ts";
 import { icons, relativeTime } from "../../shared/util.ts";
 import {
-  filterAllSessions,
+  flattenGroups,
+  groupAllSessions,
   openBlockedReason,
-  scopeCounts,
-  sessionProject,
-  projectParentPath,
   type AllSessionItem,
-  type AllSessionsScope,
 } from "../../shared/all-sessions.ts";
 import { allSessionsState, closeAllSessions } from "../../services/all-sessions.ts";
 
@@ -22,19 +19,12 @@ const error = ref("");
 const items = ref<AllSessionItem[]>([]);
 let loadingToken = 0;
 
-const currentCwd = computed(() => workbench.active.value?.cwd ?? "");
-const scope = computed<AllSessionsScope>({
-  get: () => allSessionsState.scope,
-  set: (value) => {
-    allSessionsState.scope = value;
-    cursor.value = 0;
-  },
-});
-const counts = computed(() => scopeCounts(items.value, currentCwd.value));
-const list = computed(() =>
-  filterAllSessions(items.value, { query: query.value, scope: scope.value, currentCwd: currentCwd.value }),
-);
-const activeItem = computed(() => list.value[cursor.value]);
+/** 按目录分组：同一条会话只属于它自己的项目目录 */
+const groups = computed(() => groupAllSessions(items.value, { query: query.value }));
+/** 键盘上下键按界面顺序走，要跨分组 */
+const flat = computed(() => flattenGroups(groups.value));
+const activeItem = computed(() => flat.value[cursor.value]);
+const activePath = computed(() => activeItem.value?.path ?? "");
 
 async function load(): Promise<void> {
   const token = (loadingToken += 1);
@@ -76,6 +66,10 @@ async function openSession(item: AllSessionItem | undefined): Promise<void> {
   }
 }
 
+function indexOf(item: AllSessionItem): number {
+  return flat.value.indexOf(item);
+}
+
 function onKey(event: KeyboardEvent): void {
   if (!allSessionsState.open) return;
   if (event.key === "Escape") {
@@ -83,19 +77,13 @@ function onKey(event: KeyboardEvent): void {
     close();
     return;
   }
-  if (event.key === "Tab") {
-    // Tab 在「全部 / 当前项目」之间切换，手不用离开键盘
-    event.preventDefault();
-    scope.value = scope.value === "all" ? "current" : "all";
-    return;
-  }
-  if (!list.value.length) return;
+  if (!flat.value.length) return;
   if (event.key === "ArrowDown") {
     event.preventDefault();
-    cursor.value = (cursor.value + 1) % list.value.length;
+    cursor.value = (cursor.value + 1) % flat.value.length;
   } else if (event.key === "ArrowUp") {
     event.preventDefault();
-    cursor.value = (cursor.value - 1 + list.value.length) % list.value.length;
+    cursor.value = (cursor.value - 1 + flat.value.length) % flat.value.length;
   } else if (event.key === "Enter") {
     event.preventDefault();
     void openSession(activeItem.value);
@@ -124,33 +112,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 <template>
   <div v-if="allSessionsState.open" class="overlay" @mousedown.self="close">
     <div class="palette quick-open all-sessions" role="dialog" aria-label="全部对话">
-      <input
-        ref="input"
-        v-model="query"
-        placeholder="搜索全部对话：标题、项目名或路径…"
-        spellcheck="false"
-        aria-label="搜索全部对话"
-      />
-
-      <div class="all-sessions-scope">
-        <button
-          type="button"
-          class="all-sessions-scope-btn"
-          :class="{ active: scope === 'all' }"
-          @click="scope = 'all'"
-        >
-          全部<span class="all-sessions-count">{{ counts.all }}</span>
-        </button>
-        <button
-          type="button"
-          class="all-sessions-scope-btn"
-          :class="{ active: scope === 'current' }"
-          :disabled="!counts.current"
-          :title="counts.current ? '只看当前打开的项目' : '当前项目还没有对话'"
-          @click="scope = 'current'"
-        >
-          当前项目<span class="all-sessions-count">{{ counts.current }}</span>
-        </button>
+      <div class="all-sessions-search">
+        <input
+          ref="input"
+          v-model="query"
+          placeholder="搜索全部对话：标题、项目名或路径…"
+          spellcheck="false"
+          aria-label="搜索全部对话"
+        />
         <button type="button" class="all-sessions-refresh" title="重新扫描（宿主有 3 秒缓存）" @click="load">
           <span v-html="icons.refresh" />
         </button>
@@ -158,36 +127,38 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
       <div v-if="loading" class="quick-open-state"><span class="mini-spinner" />正在读取全部对话…</div>
       <div v-else-if="error" class="quick-open-state">读取失败：{{ error }}</div>
-      <div class="palette-list quick-open-list">
-        <button
-          v-for="(item, index) in list"
-          :key="item.path"
-          type="button"
-          class="palette-item quick-open-item all-sessions-item"
-          :class="{ active: index === cursor, missing: item.missing }"
-          :title="item.cwd || item.title"
-          @mouseenter="cursor = index"
-          @click="openSession(item)"
-        >
-          <span class="all-sessions-title">{{ item.title }}</span>
-          <span class="all-sessions-project">{{ sessionProject(item) }}</span>
-          <span v-if="item.missing" class="all-sessions-tag missing">目录已不存在</span>
-          <span v-else-if="item.quoted" class="all-sessions-tag">引用</span>
-          <span class="all-sessions-path">{{ projectParentPath(item.cwd) }}</span>
-          <span class="all-sessions-time">{{ relativeTime(item.timestamp) }}</span>
-        </button>
-        <p v-if="!loading && !list.length" class="quick-open-state">
+      <div class="palette-list quick-open-list all-sessions-list">
+        <section v-for="group in groups" :key="group.key" class="all-sessions-group">
+          <header class="all-sessions-group-head" :title="group.cwd">
+            <span class="all-sessions-project">{{ group.project }}</span>
+            <span class="all-sessions-path">{{ group.parent }}</span>
+            <span v-if="group.missing" class="all-sessions-tag missing">目录已不存在</span>
+            <span class="all-sessions-count">{{ group.items.length }}</span>
+          </header>
+          <button
+            v-for="item in group.items"
+            :key="item.path"
+            type="button"
+            class="palette-item quick-open-item all-sessions-item"
+            :class="{ active: item.path === activePath, missing: item.missing }"
+            :title="item.cwd || item.title"
+            @mouseenter="cursor = indexOf(item)"
+            @click="openSession(item)"
+          >
+            <span class="all-sessions-title">{{ item.title }}</span>
+            <span v-if="item.quoted" class="all-sessions-tag">引用</span>
+            <span class="all-sessions-time">{{ relativeTime(item.timestamp) }}</span>
+          </button>
+        </section>
+        <p v-if="!loading && !flat.length" class="quick-open-state">
           <template v-if="query.trim()">没有匹配「{{ query.trim() }}」的对话</template>
-          <template v-else-if="scope === 'current'">当前项目还没有对话</template>
           <template v-else>本机还没有任何 Pi 对话</template>
         </p>
       </div>
 
       <footer class="quick-open-foot">
-        <span>跨项目的全部对话，打开时自动切到它所在的项目</span>
-        <span>
-          <kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Tab</kbd> 切换范围 · <kbd>Enter</kbd> 打开 · <kbd>Esc</kbd> 关闭
-        </span>
+        <span>按项目目录分组，打开时自动切到它所在的项目</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 打开 · <kbd>Esc</kbd> 关闭</span>
       </footer>
     </div>
   </div>

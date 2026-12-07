@@ -1138,41 +1138,16 @@
 .quick-open-foot { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-top: 1px solid var(--line); color: var(--fg-3); font-size: 11px; }
 .quick-open-foot kbd { padding: 1px 4px; border: 1px solid var(--line-2); border-radius: 3px; background: var(--bg); color: var(--fg-2); font: 10px var(--mono); }
 
-/* 全部对话（跨项目 /resume）：复用快速打开的骨架，多一条范围切换和项目信息 */
-.all-sessions .palette-list { max-height: min(56vh, 480px); }
-.all-sessions-scope {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 10px 7px;
-  border-bottom: 1px solid var(--line);
-}
-.all-sessions-scope-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--fg-2);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.all-sessions-scope-btn:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
-.all-sessions-scope-btn.active { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); color: var(--accent); }
-.all-sessions-scope-btn:disabled { opacity: 0.42; cursor: not-allowed; }
-.all-sessions-count { color: var(--fg-3); font: 10px var(--mono); font-variant-numeric: tabular-nums; }
-.all-sessions-scope-btn.active .all-sessions-count { color: inherit; opacity: 0.75; }
+/* 全部对话（跨项目 /resume）：复用快速打开的骨架，按项目目录分组 */
+.all-sessions .palette-list { max-height: min(58vh, 500px); padding: 4px 5px 6px; }
+.all-sessions-search { display: flex; flex: none; align-items: center; gap: 2px; padding-right: 10px; }
+.all-sessions-search input { flex: 1; min-width: 0; }
 .all-sessions-refresh {
   display: grid;
   flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-left: auto;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1180,18 +1155,20 @@
   cursor: pointer;
 }
 .all-sessions-refresh:hover { background: var(--hover); color: var(--fg); }
-.all-sessions-item { gap: 8px; }
-.all-sessions-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.all-sessions-project {
-  flex: none;
-  max-width: 26%;
-  overflow: hidden;
-  color: var(--fg-2);
+.all-sessions-group + .all-sessions-group { margin-top: 2px; }
+.all-sessions-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px 3px;
+  color: var(--fg-3);
   font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.all-sessions-path { flex: none; max-width: 26%; overflow: hidden; color: var(--fg-3); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.all-sessions-project { flex: none; color: var(--fg-2); font-size: 11.5px; font-weight: 600; }
+.all-sessions-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all-sessions-count { margin-left: auto; font: 10px var(--mono); font-variant-numeric: tabular-nums; }
+.all-sessions-item { gap: 8px; padding-left: 13px; }
+.all-sessions-title { flex: 1; min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .all-sessions-time { flex: none; min-width: 52px; color: var(--fg-3); font-size: 10.5px; text-align: right; font-variant-numeric: tabular-nums; }
 .all-sessions-tag { flex: none; padding: 1px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
 .all-sessions-tag.missing { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }

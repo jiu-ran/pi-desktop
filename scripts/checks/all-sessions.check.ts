@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import {
-  filterAllSessions,
+  flattenGroups,
+  groupAllSessions,
   openBlockedReason,
-  scopeCounts,
-  sessionProject,
   projectParentPath,
+  sessionProject,
   type AllSessionItem,
 } from "../../packages/ui/src/shared/all-sessions.ts";
 
 /**
- * 「全部对话」（跨项目，相当于 CLI 的 /resume --all）的筛选与排序。
+ * 「全部对话」（跨项目，相当于 CLI 的 /resume --all）的分组与筛选。
  *
- * 这里钉住的是用户能感知的行为：搜索要能按标题 / 项目名 / 路径命中、多个关键词
- * 要同时满足、「当前项目」范围不能把别的项目的对话混进来、项目目录没了要拦住。
+ * 界面上是按项目目录分组的一张清单（不再是「全部 / 当前项目」两个范围）：
+ * 同一目录的会话收到一组，组内按时间倒序，组之间按最近活跃时间倒序。
+ * 这里钉住用户能感知的行为：分组边界、组内/组间顺序、搜索只留命中项并丢掉空组、
+ * 同名不同父目录不能合并、目录没了的标出来并拦住打开。
  */
 
 const NOW = 1_700_000_000_000;
@@ -27,91 +29,110 @@ function session(partial: Partial<AllSessionItem> & { title: string }): AllSessi
   } as AllSessionItem;
 }
 
-const pi = session({ title: "修 Markdown 标题字号", cwd: "C:\\Users\\me\\Desktop\\pi-desktop", timestamp: NOW });
-const other = session({ title: "重排深色主题", cwd: "C:\\work\\thinkrail", timestamp: NOW - 60_000 });
-const older = session({ title: "修 Esc 打断", cwd: "C:\\Users\\me\\Desktop\\pi-desktop", timestamp: NOW - 120_000 });
+const PI = "C:\\Users\\me\\Desktop\\pi-desktop";
+const DESKTOP = "C:\\Users\\me\\Desktop";
+const SKILL = "D:\\WorkSpace\\Python\\Skill-env";
 
-// 项目名 / 路径缩短
-assert.equal(sessionProject(pi), "pi-desktop", "项目名取 cwd 末段");
-assert.equal(sessionProject(session({ title: "x", cwd: "C:/work/thinkrail", project: "显式项目名" })), "显式项目名", "有 project 字段就用它");
-// 路径栏只显示上级目录（项目名已经在旁边了），用来区分同名项目
-assert.equal(projectParentPath("C:\\Users\\me\\Desktop\\pi-desktop"), "…/me/Desktop", "路径取上级两级");
+const newer = session({ title: "新的对话", cwd: PI, timestamp: NOW });
+const older = session({ title: "旧的对话", cwd: PI, timestamp: NOW - 120_000 });
+const desktop = session({ title: "深色主题重排", cwd: DESKTOP, timestamp: NOW - 60_000 });
+const skill = session({ title: "整理脚本", cwd: SKILL, timestamp: NOW - 300_000 });
+
+// 项目名 / 上级目录
+assert.equal(sessionProject(newer), "pi-desktop", "项目名取 cwd 末段");
+assert.equal(sessionProject(session({ title: "x", cwd: "C:/work/a", project: "显式项目名" })), "显式项目名", "有 project 字段就用它");
+assert.equal(sessionProject(session({ title: "y", cwd: "" })), "未记录目录", "没有 cwd 时给兜底名字");
+assert.equal(projectParentPath(PI), "…/me/Desktop", "上级目录取两级");
 assert.equal(projectParentPath("D:\\WorkSpace\\Python\\Skill-env"), "…/WorkSpace/Python", "更深的路径也只留两级");
 assert.equal(projectParentPath("C:\\work"), "C:/", "没有上级目录名时给盘符");
 assert.equal(projectParentPath(""), "", "没有 cwd 时返回空串");
 
-// 没有关键词：时间倒序
+// 分组：同一目录收到一组，组内时间倒序
 {
-  const list = filterAllSessions([older, pi, other]);
+  const groups = groupAllSessions([older, desktop, newer, skill]);
   assert.deepEqual(
-    list.map((item) => item.title),
-    ["修 Markdown 标题字号", "重排深色主题", "修 Esc 打断"],
-    "默认按时间倒序",
+    groups.map((group) => group.project),
+    ["pi-desktop", "Desktop", "Skill-env"],
+    "组之间按最近活跃时间倒序",
   );
-}
-
-// 标题命中排在「只命中项目」的前面
-{
-  const hitTitle = session({ title: "thinkrail 部署脚本", cwd: "C:\\work\\other", timestamp: NOW - 10_000 });
-  const list = filterAllSessions([hitTitle, other], { query: "thinkrail" });
   assert.deepEqual(
-    list.map((item) => item.title),
-    ["thinkrail 部署脚本", "重排深色主题"],
-    "标题命中优先，其次才是项目名命中",
+    groups[0]!.items.map((item) => item.title),
+    ["新的对话", "旧的对话"],
+    "组内按时间倒序",
   );
+  assert.equal(groups[0]!.latest, NOW, "组的 latest 取组里最新一条");
+  assert.equal(groups[0]!.parent, "…/me/Desktop", "组头带上级目录");
+  assert.deepEqual(flattenGroups(groups).map((item) => item.title), ["新的对话", "旧的对话", "深色主题重排", "整理脚本"], "摊平顺序要和界面一致（键盘上下键走这个顺序）");
 }
 
-// 多个关键词要同时满足
+// 大小写 / 分隔符不同的同一个目录要合并（Windows 上很常见）
 {
-  assert.equal(filterAllSessions([pi, other], { query: "标题 字号" }).length, 1, "两个词都命中的才留");
-  assert.equal(filterAllSessions([pi, other], { query: "标题 不存在" }).length, 0, "有一个词没命中就排除");
+  const groups = groupAllSessions([session({ title: "a", cwd: "C:\\Work\\Repo", timestamp: NOW }), session({ title: "b", cwd: "c:/work/repo", timestamp: NOW - 1000 })]);
+  assert.equal(groups.length, 1, "同一个目录的两种写法要合并成一组");
+  assert.equal(groups[0]!.items.length, 2);
 }
 
-// 大小写 / 分隔符不敏感
+// 同名但父目录不同的项目不能合并
 {
-  assert.equal(filterAllSessions([pi], { query: "MARKDOWN" }).length, 1, "搜索不区分大小写");
-  assert.equal(filterAllSessions([pi], { query: "desktop/pi-desktop" }).length, 1, "路径用 / 也能命中（反斜杠会被归一）");
+  const groups = groupAllSessions([
+    session({ title: "a", cwd: "C:\\Users\\me\\Temp\\demo", timestamp: NOW }),
+    session({ title: "b", cwd: "D:\\work\\demo", timestamp: NOW - 1000 }),
+  ]);
+  assert.equal(groups.length, 2, "同名不同目录是两个项目");
+  assert.deepEqual(groups.map((group) => group.project), ["demo", "demo"]);
+  // 上级目录只留两级：浅目录会把盘符带上，深目录从 WorkSpace 起算
+  assert.deepEqual(groups.map((group) => group.parent), ["…/me/Temp", "…/D:/work"]);
 }
 
-// 范围切换
+// 搜索：只留命中项，空组整组不出现，组间顺序按命中项重排
 {
-  const counts = scopeCounts([pi, other, older], "C:\\Users\\me\\Desktop\\pi-desktop");
-  assert.deepEqual(counts, { all: 3, current: 2 }, "计数：全部 3、当前项目 2");
-  const scoped = filterAllSessions([pi, other, older], {
-    scope: "current",
-    currentCwd: "C:\\Users\\me\\Desktop\\pi-desktop",
-  });
-  assert.deepEqual(scoped.map((item) => item.title), ["修 Markdown 标题字号", "修 Esc 打断"], "只看当前项目");
-  // 当前项目还没打开（没有 cwd）时不能把所有会话都当成「当前项目」
-  assert.deepEqual(filterAllSessions([pi, other], { scope: "current", currentCwd: "" }), [], "没有当前项目时列表为空");
-  assert.deepEqual(scopeCounts([pi, other], ""), { all: 2, current: 0 }, "没有当前项目时计数为 0");
+  assert.deepEqual(
+    groupAllSessions([older, desktop, newer, skill], { query: "skill" }).map((group) => group.project),
+    ["Skill-env"],
+    "只有命中的分组留下",
+  );
+  const filtered = groupAllSessions([older, desktop, newer, skill], { query: "旧" });
+  assert.equal(filtered.length, 1, "只命中一条时只留一个组");
+  assert.deepEqual(filtered[0]!.items.map((item) => item.title), ["旧的对话"]);
+  assert.equal(filtered[0]!.latest, older.timestamp, "latest 跟着命中项走，组顺序不会用未命中项的时间");
+  // 多关键词要同时命中
+  assert.equal(groupAllSessions([older, desktop, newer, skill], { query: "旧 对话" }).length, 1);
+  assert.equal(groupAllSessions([older, desktop, newer, skill], { query: "旧 不存在" }).length, 0);
+  // 大小写 / 分隔符不敏感
+  assert.equal(groupAllSessions([newer], { query: "PI-DESKTOP" }).length, 1, "搜索不区分大小写");
+  assert.equal(groupAllSessions([newer], { query: "desktop/pi-desktop" }).length, 1, "路径用 / 也能命中");
+  // 空白搜索等于不过滤
+  assert.equal(flattenGroups(groupAllSessions([older, desktop], { query: "   " })).length, 2);
 }
 
-// 搜索 + 范围叠加
+// 目录不存在的标记跟着组走
 {
-  const scoped = filterAllSessions([pi, other, older], {
-    scope: "current",
-    currentCwd: "C:\\Users\\me\\Desktop\\pi-desktop",
-    query: "esc",
-  });
-  assert.deepEqual(scoped.map((item) => item.title), ["修 Esc 打断"], "范围与搜索要同时生效");
+  const groups = groupAllSessions([
+    session({ title: "还在", cwd: PI }),
+    session({ title: "没了", cwd: "C:\\Users\\me\\Temp\\gone", missing: true }),
+  ]);
+  assert.equal(groups.find((group) => group.project === "gone")!.missing, true, "组里任一条标了 missing，组头就要提示");
+  assert.equal(groups.find((group) => group.project === "pi-desktop")!.missing, false);
+}
+
+// 排序稳定性：同一时刻按项目名，再按路径，避免每次打开顺序都变
+{
+  const groups = groupAllSessions([
+    session({ title: "b", cwd: "C:\\b" }),
+    session({ title: "a", cwd: "C:\\a" }),
+  ]);
+  assert.deepEqual(groups.map((group) => group.project), ["a", "b"], "同时间按项目名稳定排序");
+  const items = groupAllSessions([
+    session({ title: "同名", path: "/b.jsonl", cwd: PI }),
+    session({ title: "同名", path: "/a.jsonl", cwd: PI }),
+  ])[0]!.items;
+  assert.deepEqual(items.map((item) => item.path), ["/a.jsonl", "/b.jsonl"], "组内同分同时间按路径稳定排序");
 }
 
 // 打开前的拦截
 {
-  assert.equal(openBlockedReason(pi), "", "正常会话可以直接打开");
+  assert.equal(openBlockedReason(newer), "", "正常会话可以直接打开");
   assert.match(openBlockedReason(session({ title: "x", missing: true })), /项目目录已不存在/, "项目目录没了要拦住");
   assert.match(openBlockedReason(session({ title: "y", cwd: "" })), /没有记录项目目录/, "没有 cwd 要拦住");
   assert.notEqual(openBlockedReason(undefined), "", "没选中时给出理由");
-}
-
-// 排序稳定性：同分时按时间，再按路径，避免每次打开顺序都变
-{
-  const a = session({ title: "同名", path: "/b.jsonl", timestamp: NOW });
-  const b = session({ title: "同名", path: "/a.jsonl", timestamp: NOW });
-  assert.deepEqual(
-    filterAllSessions([a, b]).map((item) => item.path),
-    ["/a.jsonl", "/b.jsonl"],
-    "同分同时间时按路径稳定排序",
-  );
 }

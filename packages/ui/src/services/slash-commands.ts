@@ -152,7 +152,7 @@ export function createBuiltinSlashCommands({
       description: "列出本机所有项目的 Pi 对话，可搜索、可切换项目打开（相当于 CLI 的 /resume --all）",
       order: 12,
       run: async () => {
-        openAllSessions("all");
+        openAllSessions();
       },
     },
     {
