@@ -20,26 +20,18 @@ const items = ref<AllSessionItem[]>([]);
 let loadingToken = 0;
 
 /**
- * 目录的完整路径只在「停留」在目录上时露出来，展示在底部提示条里。
- * 不弹浮层：浮层要盖在列表上，盖住的正好是这一组的第一条会话；
+ * 指针停在目录或某条会话上时，把这条会话的完整目录显示在底部提示条里。
+ *
+ * 放在底部而不是浮层：浮层要盖在列表上，盖住的正好是这一组的第一条会话；
  * 底部是常驻的信息位，不遮内容也不会把行挤动。
  */
-const HOVER_PATH_DELAY = 500;
 const revealPath = ref("");
-let revealTimer = 0;
 
-function hoverGroup(cwd: string): void {
-  clearTimeout(revealTimer);
-  if (!cwd) return;
-  revealTimer = window.setTimeout(() => {
-    revealTimer = 0;
-    revealPath.value = cwd;
-  }, HOVER_PATH_DELAY);
+function hoverPath(cwd: string): void {
+  if (cwd) revealPath.value = cwd;
 }
 
-function leaveGroup(): void {
-  clearTimeout(revealTimer);
-  revealTimer = 0;
+function leavePath(): void {
   revealPath.value = "";
 }
 
@@ -130,10 +122,7 @@ watch(query, () => {
 });
 
 onMounted(() => window.addEventListener("keydown", onKey));
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onKey);
-  clearTimeout(revealTimer);
-});
+onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </script>
 
 <template>
@@ -158,8 +147,8 @@ onBeforeUnmount(() => {
         <section v-for="group in groups" :key="group.key" class="all-sessions-group">
           <header
             class="all-sessions-group-head"
-            @mouseenter="hoverGroup(group.cwd || group.project)"
-            @mouseleave="leaveGroup"
+            @mouseenter="hoverPath(group.cwd || group.project)"
+            @mouseleave="leavePath"
           >
             <span class="all-sessions-folder" v-html="icons.folder" />
             <span class="all-sessions-project">{{ group.project }}</span>
@@ -172,7 +161,8 @@ onBeforeUnmount(() => {
             type="button"
             class="palette-item quick-open-item all-sessions-item"
             :class="{ active: item.path === activePath, missing: item.missing }"
-            @mouseenter="cursor = indexOf(item)"
+            @mouseenter="cursor = indexOf(item); hoverPath(item.cwd || group.cwd)"
+            @mouseleave="leavePath"
             @click="openSession(item)"
           >
             <span class="all-sessions-title">{{ item.title }}</span>
