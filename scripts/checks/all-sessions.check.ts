@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   flattenGroups,
   groupAllSessions,
@@ -135,4 +136,25 @@ assert.equal(projectParentPath(""), "", "没有 cwd 时返回空串");
   assert.match(openBlockedReason(session({ title: "x", missing: true })), /项目目录已不存在/, "项目目录没了要拦住");
   assert.match(openBlockedReason(session({ title: "y", cwd: "" })), /没有记录项目目录/, "没有 cwd 要拦住");
   assert.notEqual(openBlockedReason(undefined), "", "没选中时给出理由");
+}
+
+/**
+ * 跨项目打开一条会话后，左栏要真的把「那个目录 + 那条会话」显示出来。
+ *
+ * 两个坑都在侧栏这一侧，光靠上面的纯函数测不到：
+ * - 用户之前把这个项目折叠过 → 只看到目录名，看不到会话；
+ * - 项目多的时候，新项目排在列表下面 → 视口里根本没有它。
+ * 这里扫源码钉住 revealActive：先展开（写回 collapsed），再等当前行出现后滚进可视区。
+ */
+{
+  const sidebar = readFileSync(new URL("../../packages/ui/src/components/sidebar/LeftSidebar.vue", import.meta.url), "utf8");
+  assert.match(sidebar, /async function revealActive/, "侧栏要有 revealActive：切项目 / 会话后把当前项露出来");
+  assert.match(sidebar, /collapsed\[key\] = false/, "打开别的项目的会话时，要把它那一组展开");
+  assert.match(sidebar, /\.task-row\.active/, "要知道哪一行是当前会话");
+  assert.match(sidebar, /scrollIntoView\(\{ block: "nearest" \}\)/, "当前行不在视口里时要滚进来");
+  assert.match(
+    sidebar,
+    /watch\(\s*\(\) => \[state\.activeCwd, workbench\.active\.value\?\.sessionFile\]/,
+    "切换项目 / 会话时触发（含从「全部对话」跳过去的情况）",
+  );
 }

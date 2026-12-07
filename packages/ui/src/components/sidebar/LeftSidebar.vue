@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { useKernel } from "../../kernel/use-kernel.ts";
 import { displayProjectName, icons, projectPathKey, relativeTime } from "../../shared/util.ts";
 import { openCloneDialog } from "../../services/clone-dialog.ts";
@@ -15,6 +15,7 @@ export type SessionWorkState = "running" | "compacting" | "error" | "done" | "ac
  */
 const { workbench, bus } = useKernel();
 const state = workbench.state;
+const root = ref<HTMLElement | null>(null);
 const query = ref("");
 const collapsed = reactive<Record<string, boolean>>({});
 const cache = reactive<Record<string, any[]>>({});
@@ -205,6 +206,34 @@ function taskState(group: any, item: any): {
   };
 }
 
+/**
+ * 切到某个项目 / 会话后，让它在侧栏里真的「看得见」。
+ *
+ * 两种会踩到的情况：
+ * - 从「全部对话」打开别的项目的会话时，那个项目可能之前被折叠过 → 只看到目录、看不到会话；
+ * - 项目多的时候，新项目排在列表下面 → 视口里根本没有它。
+ * 这里把它展开，并把当前会话滚进可视区（`block: "nearest"`，不会把整页滚飞）。
+ */
+async function revealActive(attempt = 0): Promise<void> {
+  const cwd = state.activeCwd;
+  if (!cwd) return;
+  const key = Object.keys(collapsed).find((path) => projectPathKey(path) === projectPathKey(cwd));
+  if (key && collapsed[key]) collapsed[key] = false;
+  await nextTick();
+  const row = root.value?.querySelector<HTMLElement>(".task-row.active");
+  if (row) {
+    row.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  // 切会话是异步的（要先启动那个项目的 Pi）：当前行还没出现就再等等，别在空档里放弃
+  if (attempt < 10) setTimeout(() => void revealActive(attempt + 1), 150);
+}
+
+watch(
+  () => [state.activeCwd, workbench.active.value?.sessionFile] as const,
+  () => void revealActive(),
+);
+
 async function selectSession(group: any, item: any): Promise<void> {
   delete completedUnread[item.path];
   await workbench.openSession(group.cwd, item.path);
@@ -374,7 +403,7 @@ function openProjectMenu(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="tasks pane-body">
+  <div ref="root" class="tasks pane-body">
     <div class="tasks-head">
       <span class="tasks-title">项目与会话</span>
       <button
