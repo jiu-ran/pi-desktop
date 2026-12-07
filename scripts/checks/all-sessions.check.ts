@@ -164,9 +164,16 @@ assert.equal(sessionProject(session({ title: "y", cwd: "" })), "未记录目录"
   const here = new URL("../../packages/ui/src/", import.meta.url);
   const vue = readFileSync(new URL("components/overlays/AllSessions.vue", here), "utf8");
   const css = readFileSync(new URL("styles/components.css", here), "utf8");
-  assert.match(vue, /class="all-sessions-group-head" :title="group\.cwd/, "组头要用悬浮提示给出完整目录");
+  assert.match(
+    vue,
+    /@mouseenter="hoverGroup\(group\.cwd \|\| group\.project\)"/,
+    "路径只在指针停在目录上时才露出来（会话行上不露）",
+  );
+  assert.match(vue, /const HOVER_PATH_DELAY = 500;/, "停留 500ms 才换路径，指针扫过不该闪");
+  assert.match(vue, /\{\{ revealPath \|\| "按项目目录分组/, "路径展示在底部提示条里，不弹浮层盖住列表");
   assert.ok(!/all-sessions-path/.test(vue), "组头不该再常显目录路径");
   assert.ok(!/\.all-sessions-path\b/.test(css), "移除的路径样式不要留在 CSS 里");
+  assert.match(css, /\.all-sessions-hint\.path/, "提示条换成路径时的样式要跟着在");
   const head = css.match(/\.all-sessions-group-head\s*\{([^}]*)\}/);
   assert.ok(head, "要有 .all-sessions-group-head 样式");
   assert.match(head[1]!, /border-bottom: 1px solid var\(--line\)/, "组头要有一条分隔线，把目录和会话分成两层");

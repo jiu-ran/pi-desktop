@@ -19,6 +19,30 @@ const error = ref("");
 const items = ref<AllSessionItem[]>([]);
 let loadingToken = 0;
 
+/**
+ * 目录的完整路径只在「停留」在目录上时露出来，展示在底部提示条里。
+ * 不弹浮层：浮层要盖在列表上，盖住的正好是这一组的第一条会话；
+ * 底部是常驻的信息位，不遮内容也不会把行挤动。
+ */
+const HOVER_PATH_DELAY = 500;
+const revealPath = ref("");
+let revealTimer = 0;
+
+function hoverGroup(cwd: string): void {
+  clearTimeout(revealTimer);
+  if (!cwd) return;
+  revealTimer = window.setTimeout(() => {
+    revealTimer = 0;
+    revealPath.value = cwd;
+  }, HOVER_PATH_DELAY);
+}
+
+function leaveGroup(): void {
+  clearTimeout(revealTimer);
+  revealTimer = 0;
+  revealPath.value = "";
+}
+
 /** 按目录分组：同一条会话只属于它自己的项目目录 */
 const groups = computed(() => groupAllSessions(items.value, { query: query.value }));
 /** 键盘上下键按界面顺序走，要跨分组 */
@@ -106,7 +130,10 @@ watch(query, () => {
 });
 
 onMounted(() => window.addEventListener("keydown", onKey));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKey);
+  clearTimeout(revealTimer);
+});
 </script>
 
 <template>
@@ -129,7 +156,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <div v-else-if="error" class="quick-open-state">读取失败：{{ error }}</div>
       <div class="palette-list quick-open-list all-sessions-list">
         <section v-for="group in groups" :key="group.key" class="all-sessions-group">
-          <header class="all-sessions-group-head" :title="group.cwd || group.project">
+          <header
+            class="all-sessions-group-head"
+            @mouseenter="hoverGroup(group.cwd || group.project)"
+            @mouseleave="leaveGroup"
+          >
             <span class="all-sessions-folder" v-html="icons.folder" />
             <span class="all-sessions-project">{{ group.project }}</span>
             <span v-if="group.missing" class="all-sessions-tag missing">目录已不存在</span>
@@ -141,7 +172,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             type="button"
             class="palette-item quick-open-item all-sessions-item"
             :class="{ active: item.path === activePath, missing: item.missing }"
-            :title="item.cwd || item.title"
             @mouseenter="cursor = indexOf(item)"
             @click="openSession(item)"
           >
@@ -157,7 +187,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       </div>
 
       <footer class="quick-open-foot">
-        <span>按项目目录分组，打开时自动切到它所在的项目</span>
+        <span class="all-sessions-hint" :class="{ path: revealPath }">
+          {{ revealPath || "按项目目录分组，打开时自动切到它所在的项目" }}
+        </span>
         <span><kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 打开 · <kbd>Esc</kbd> 关闭</span>
       </footer>
     </div>
