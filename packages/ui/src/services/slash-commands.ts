@@ -1,5 +1,6 @@
 import { formatTokens, thinkingLabel } from "../shared/util.ts";
 import { openSettingsModal } from "./settings.ts";
+import { openAllSessions } from "./all-sessions.ts";
 
 /** 桌面端拿不到的桥接对象（preload 暴露在 globalThis.piDesktop）。 */
 function bridge(): any {
@@ -133,7 +134,7 @@ export function createBuiltinSlashCommands({
     {
       name: "resume",
       title: "切换任务",
-      description: "切换到本项目的另一个会话（支持与运行中任务并行）",
+      description: "切换到本项目的另一个会话（支持与运行中任务并行）；要看所有项目用 /sessions",
       args: "<会话>",
       order: 11,
       options: () =>
@@ -143,6 +144,15 @@ export function createBuiltinSlashCommands({
       run: async (arg: string) => {
         if (!arg) throw new Error("请从列表里选择要切换的会话");
         await workbench.switchSession(arg);
+      },
+    },
+    {
+      name: "sessions",
+      title: "全部对话（跨项目）",
+      description: "列出本机所有项目的 Pi 对话，可搜索、可切换项目打开（相当于 CLI 的 /resume --all）",
+      order: 12,
+      run: async () => {
+        openAllSessions("all");
       },
     },
     {

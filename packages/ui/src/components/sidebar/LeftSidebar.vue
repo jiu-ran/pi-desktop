@@ -4,6 +4,7 @@ import { useKernel } from "../../kernel/use-kernel.ts";
 import { displayProjectName, icons, projectPathKey, relativeTime } from "../../shared/util.ts";
 import { openCloneDialog } from "../../services/clone-dialog.ts";
 import { openWorktreeDialog } from "../../services/worktree-dialog.ts";
+import { openAllSessions } from "../../services/all-sessions.ts";
 import { askConfirm, askPrompt, openMenu } from "./ui.ts";
 
 export type SessionWorkState = "running" | "compacting" | "error" | "done" | "active" | "idle";
@@ -376,6 +377,13 @@ function openProjectMenu(event: MouseEvent): void {
   <div class="tasks pane-body">
     <div class="tasks-head">
       <span class="tasks-title">项目与会话</span>
+      <button
+        class="icon-btn"
+        title="查看全部对话（跨项目，相当于 /resume --all）"
+        aria-label="查看全部对话"
+        @click="openAllSessions()"
+        v-html="icons.history"
+      />
       <button class="icon-btn" title="打开文件夹，或从 Git 克隆 (Ctrl+O)" aria-label="打开文件夹或克隆仓库" @click="openProjectMenu" v-html="icons.folderAdd" />
     </div>
     <div class="tasks-search">

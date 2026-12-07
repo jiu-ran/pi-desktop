@@ -43,6 +43,8 @@ export interface SessionSummary {
   timestamp: number;
   cwd?: string;
   project?: string;
+  /** Missing 只在「全部对话」里出现：会话所属的项目目录已经不在了，只能看、不能打开。 */
+  missing?: boolean;
 }
 
 export interface ShellProfile {
@@ -60,6 +62,13 @@ export interface ShellProfile {
  * window.piDesktop 一一对应（首字母大写后由 MyGo 生成 lowerCamel）。
  */
 export const Host = {
+  /**
+   * AllSessions 返回本机所有项目下的对话（相当于 CLI 的 /resume --all）。
+   * 只读：要打开某一条时，界面再按它的 cwd 切到对应项目。
+   */
+  allSessions(limit: number): Promise<SessionSummary[]> {
+    return call("Host.AllSessions", limit);
+  },
   call(cwd: string, method: string, args: unknown[], sessionFile: string): Promise<unknown> {
     return call("Host.Call", cwd, method, args, sessionFile);
   },

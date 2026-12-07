@@ -13,6 +13,7 @@ import type { FileStageData } from "../plugins/files/state.ts";
 import type { StageTab } from "./stage.ts";
 import { askConfirm } from "../components/sidebar/ui.ts";
 import { openWorktreeDialog } from "../services/worktree-dialog.ts";
+import { openAllSessions } from "../services/all-sessions.ts";
 import { sameProjectPath } from "../shared/util.ts";
 
 export const KERNEL_KEY = Symbol("pi-desktop-kernel");
@@ -135,6 +136,14 @@ export function createKernel({ host = typeof window !== "undefined" ? window.piD
       category: "项目",
       keybinding: "Ctrl+O",
       run: () => workbench.chooseAndOpen(),
+    },
+    {
+      id: "session.all",
+      title: "查看全部对话（跨项目）",
+      category: "任务",
+      hint: "相当于 CLI 的 /resume --all",
+      keybinding: "Ctrl+Shift+O",
+      run: () => openAllSessions(),
     },
     {
       id: "session.new",

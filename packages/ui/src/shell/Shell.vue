@@ -11,6 +11,7 @@ import RightPanel from "../components/panel/RightPanel.vue";
 import ActivityBar from "../components/panel/ActivityBar.vue";
 import CommandPalette from "../components/overlays/CommandPalette.vue";
 import QuickOpen from "../components/overlays/QuickOpen.vue";
+import AllSessions from "../components/overlays/AllSessions.vue";
 import CloneDialog from "../components/overlays/CloneDialog.vue";
 import WorktreeDialog from "../components/overlays/WorktreeDialog.vue";
 import SettingsModal from "../components/overlays/SettingsModal.vue";
@@ -447,6 +448,7 @@ onBeforeUnmount(() => {
     <TaskOverlays />
     <CommandPalette />
     <QuickOpen />
+    <AllSessions />
     <CloneDialog />
     <WorktreeDialog />
     <SettingsModal />

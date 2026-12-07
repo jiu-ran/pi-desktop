@@ -298,6 +298,10 @@ func (h *Host) Restart(cwd, sessionFile string) (map[string]any, error) {
 
 func (h *Host) Sessions(cwd string) []sessionSummary { return h.sessions(cwd) }
 
+// AllSessions 返回本机所有项目下的对话（相当于 CLI 的 /resume --all）。
+// 只读：要打开某一条时，界面再按它的 cwd 切到对应项目。
+func (h *Host) AllSessions(limit int) []sessionSummary { return listAllSessions(limit) }
+
 // SessionImage 按 ref 取回历史分页里被替换成大图引用的图片（界面渲染时按需调用）。
 func (h *Host) SessionImage(cwd, ref string) (map[string]any, error) {
 	return h.sessionImage(cwd, ref)
@@ -308,11 +312,15 @@ func (h *Host) MessagePage(cwd, file string, endIndex, limit, minTurns, minBlock
 }
 
 func (h *Host) DeleteSession(cwd, file string) ([]sessionSummary, error) {
-	return h.deleteSession(cwd, file)
+	list, err := h.deleteSession(cwd, file)
+	forgetAllSessionsCache()
+	return list, err
 }
 
 func (h *Host) DeleteAllSessions(cwd string) (map[string]any, error) {
-	return h.deleteAllSessions(cwd)
+	result, err := h.deleteAllSessions(cwd)
+	forgetAllSessionsCache()
+	return result, err
 }
 
 func (h *Host) RemoveProject(cwd string, options map[string]any) map[string]any {

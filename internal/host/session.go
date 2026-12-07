@@ -884,6 +884,8 @@ type sessionSummary struct {
 	Timestamp int64  `json:"timestamp"`
 	Cwd       string `json:"cwd,omitempty"`
 	Project   string `json:"project,omitempty"`
+	// Missing 只在「全部对话」里出现：会话所属的项目目录已经不在了，只能看、不能打开。
+	Missing bool `json:"missing,omitempty"`
 }
 
 type sessionMetaCached struct {
@@ -1279,4 +1281,115 @@ func sessionContextBlock(file, title string, messages []map[string]any) string {
 		"</session>",
 		"",
 	}, "\n")
+}
+
+// ---------- 全部对话（跨项目，相当于 CLI 的 /resume --all） ----------
+
+var (
+	allSessionsMu    sync.Mutex
+	allSessionsCache = map[string]struct {
+		at    time.Time
+		items []sessionSummary
+	}{}
+)
+
+// allSessionsLimit 是「全部对话」一次最多给多少条。
+// 会话再多也不该把上万条摘要一次塞进界面：够搜、够翻就行，其余靠搜索范围收窄。
+const allSessionsLimit = 500
+
+// allSessionsScanFactor 限制「为了凑够 limit 条非空会话，最多看一眼多少个文件」。
+// 会话目录里空会话（开了没说话）不少，只看 limit 个的话列表会稀稀拉拉。
+const allSessionsScanFactor = 4
+
+// listAllSessions 扫 ~/.pi/agent/sessions 下所有项目目录，按时间倒序返回全部会话。
+//
+// 和 listCrossProjectSessions 的区别：那个是给「@ 引用」用的，每个项目只取最近 4 条；
+// 这里是完整列表（上限 500），并且标出「项目目录已经不在了」的会话。
+func listAllSessions(limit int) []sessionSummary {
+	if limit <= 0 || limit > allSessionsLimit {
+		limit = allSessionsLimit
+	}
+	root := agentSessionsRoot()
+	allSessionsMu.Lock()
+	cached, ok := allSessionsCache[root]
+	allSessionsMu.Unlock()
+	if ok && time.Since(cached.at) < 3*time.Second {
+		return sliceSessions(cached.items, limit)
+	}
+
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return []sessionSummary{}
+	}
+	type candidate struct {
+		file string
+		at   int64
+	}
+	var picks []candidate
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, entry.Name())
+		for _, name := range readDirNames(dir) {
+			if !strings.HasSuffix(strings.ToLower(name), ".jsonl") {
+				continue
+			}
+			file := filepath.Join(dir, name)
+			info, err := os.Stat(file)
+			if err != nil || info.IsDir() {
+				continue
+			}
+			picks = append(picks, candidate{file, info.ModTime().UnixMilli()})
+		}
+	}
+	sort.Slice(picks, func(i, j int) bool { return picks[i].at > picks[j].at })
+
+	items := []sessionSummary{}
+	scanned := 0
+	maxScan := limit * allSessionsScanFactor
+	for _, pick := range picks {
+		if len(items) >= limit || scanned >= maxScan {
+			break
+		}
+		scanned++
+		summary, ok := summarizeSessionFile(pick.file)
+		if !ok || summary.Empty {
+			continue
+		}
+		// 项目目录被删 / 挪走了：会话本身还能读，但不能切过去开会话。
+		// 这里只在拷贝上标，不写回缓存 —— 目录随时可能被恢复。
+		if summary.Cwd != "" && !dirExists(summary.Cwd) {
+			summary.Missing = true
+		}
+		items = append(items, summary)
+		if scanned%3 == 0 {
+			runtime.Gosched()
+		}
+	}
+
+	allSessionsMu.Lock()
+	allSessionsCache[root] = struct {
+		at    time.Time
+		items []sessionSummary
+	}{time.Now(), items}
+	allSessionsMu.Unlock()
+	return sliceSessions(items, limit)
+}
+
+func sliceSessions(items []sessionSummary, limit int) []sessionSummary {
+	if limit <= 0 || len(items) <= limit {
+		return items
+	}
+	return items[:limit]
+}
+
+// forgetAllSessionsCache 在会话被删 / 改名后调用，避免 3 秒内又看到一个已经没了的条目。
+func forgetAllSessionsCache() {
+	allSessionsMu.Lock()
+	allSessionsCache = map[string]struct {
+		at    time.Time
+		items []sessionSummary
+	}{}
+	allSessionsMu.Unlock()
 }

@@ -209,7 +209,11 @@ export const PI_BUILTIN_COMMANDS: readonly PiCommandInfo[] = [
 ];
 
 /** 桌面端自己有、Pi CLI 没有的命令：mcp / packages / skills。 */
-export const DESKTOP_ONLY_COMMANDS: readonly string[] = ["mcp", "packages", "skills"];
+/**
+ * 桌面端专属命令：Pi 本身没有这条命令，是桌面端加的入口。
+ * `sessions` = 「全部对话」浮层（CLI 里对应 /resume 的 All 范围）。
+ */
+export const DESKTOP_ONLY_COMMANDS: readonly string[] = ["mcp", "packages", "skills", "sessions"];
 
 export function findPiCommand(name: string): PiCommandInfo | undefined {
   return PI_BUILTIN_COMMANDS.find((command) => command.name === name);

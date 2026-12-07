@@ -1394,6 +1394,16 @@ function routeEvent(ws: WorkspaceState, thread: SessionThreadState, event: any):
    * 跨项目会话列表（只读，最多 40 条）。
    * 「@ 引用其它项目对话」插件用它填候选；宿主侧有 3 秒缓存，反复查询不会扫盘。
    */
+  /**
+   * 本机所有项目下的对话（相当于 CLI 的 /resume --all）。
+   * 只在「全部对话」浮层打开时调用；宿主侧有 3 秒缓存，反复开关不会重复扫盘。
+   */
+  async function allSessions(limit = 500): Promise<any[]> {
+    if (!host?.allSessions) return [];
+    const list = await host.allSessions(limit);
+    return Array.isArray(list) ? list : [];
+  }
+
   async function crossProjectSessions(limit = 40): Promise<any[]> {
     if (!host?.crossProjectSessions) return [];
     try {
@@ -2934,6 +2944,7 @@ function routeEvent(ws: WorkspaceState, thread: SessionThreadState, event: any):
     openSession,
     sessionImage,
     readAgentSession,
+    allSessions,
     crossProjectSessions,
     loadMoreMessages,
     call,

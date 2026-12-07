@@ -113,6 +113,9 @@ const bridge = {
   prepareSessionAttachments: (cwd: string, files: string[]) =>
     invoke("PrepareSessionAttachments", cwd, files),
   crossProjectSessions: (limit?: number) => invoke("CrossProjectSessions", limit ?? 40),
+  // 全部对话（跨项目，相当于 CLI 的 /resume --all）：和 crossProjectSessions 不同，
+  // 那个每个项目只取最近 4 条，这个是完整列表
+  allSessions: (limit?: number) => invoke("AllSessions", limit ?? 500),
   reportLongTask: (ms: number, label = "") => {
     void invoke("ReportLongTask", ms, label).catch(() => {});
   },
