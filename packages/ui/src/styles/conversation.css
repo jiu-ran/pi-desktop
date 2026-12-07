@@ -247,11 +247,12 @@
 .chat-body { display: flex; flex: 1; min-height: 0; }
 .chat-outline { position: absolute; z-index: 6; top: 50%; right: 8px; width: 34px; max-height: 120px; padding: 8px; overflow-y: auto; scrollbar-gutter: stable; border: 1px solid transparent; border-radius: 8px; background: transparent; transform: translateY(-50%); transition: width 160ms ease, background 160ms ease; }
 .chat-outline:hover { width: 240px; max-height: min(292px, 50%); border-color: var(--line-2); background: var(--bg-1); box-shadow: var(--shadow); }
-.chat-outline button { display: block; width: 16px; height: 3px; margin: 9px 0 9px auto; padding: 0; overflow: hidden; border: 0; border-radius: 999px; background: var(--line-2); color: transparent; font-size: 12px; line-height: 24px; text-align: right; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.chat-outline:hover button { width: 100%; height: auto; margin-left: 0; padding: 4px 6px; background: transparent; color: var(--fg-2); }
-.chat-outline button:hover { background: var(--hover); color: var(--accent); }
-.chat-outline button.active { width: 24px; background: var(--accent); }
-.chat-outline:hover button.active { width: 100%; background: var(--accent-soft); color: var(--accent); }
+/* 收起状态是一列圆点（不是长条）：长条太抢视线，也不容易看出「第几轮」 */
+.chat-outline button { display: block; width: 8px; height: 8px; margin: 7px 0 7px auto; padding: 0; overflow: hidden; border: 0; border-radius: 50%; background: var(--line-2); color: transparent; font-size: 12px; line-height: 24px; text-align: right; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background 120ms ease, box-shadow 120ms ease; }
+.chat-outline:hover button { width: 100%; height: auto; margin-left: 0; padding: 4px 6px; border-radius: 6px; background: transparent; color: var(--fg-2); }
+.chat-outline button:hover { background: var(--fg-3); color: var(--accent); }
+.chat-outline button.active { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chat-outline:hover button.active { width: 100%; box-shadow: none; background: var(--accent-soft); color: var(--accent); }
 .timeline { position: relative; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .timeline::-webkit-scrollbar:horizontal { display: none; height: 0; }
 .timeline-inner {

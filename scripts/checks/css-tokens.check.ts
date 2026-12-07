@@ -92,3 +92,28 @@ assert.deepEqual(
   const h1 = Number(block[1]!.match(/--ms-text-h1\s*:\s*([\d.]+)px/)![1]);
   assert.ok(h1 > Number(body[1]!.replace("px", "")), "h1 至少要比正文大一点");
 }
+
+/**
+ * 对话右侧的「用户消息大纲」收起时是一列圆点。
+ *
+ * 之前是 16×3 的长条（`border-radius: 999px`），投在浅色背景上一排横线比正文更显眼，
+ * 而且看不出是「第几轮」。这里守住两件事：形状是圆（宽高相等 + 50% 圆角），
+ * 尺寸够小（不会又变回长条），选中状态只靠颜色区分（大小一致，列表不会参差）。
+ */
+{
+  const css = readFileSync(path.join(UI, "styles/conversation.css"), "utf8");
+  const rule = css.match(/\.chat-outline button\s*\{([^}]*)\}/);
+  assert.ok(rule, "conversation.css 里要有 .chat-outline button 的样式");
+  const body = rule[1]!;
+  const width = body.match(/width:\s*([\d.]+)px/);
+  const height = body.match(/height:\s*([\d.]+)px/);
+  assert.ok(width && height, ".chat-outline button 要写死宽高，才能保证是圆点");
+  assert.equal(width[1], height[1], `大纲圆点要正圆：${width[1]}×${height[1]}px`);
+  assert.ok(Number(width[1]) <= 10, `大纲圆点不能又变成长条：宽 ${width[1]}px`);
+  assert.ok(/border-radius:\s*50%/.test(body), "大纲圆点要用 50% 圆角");
+
+  const active = css.match(/\.chat-outline button\.active\s*\{([^}]*)\}/);
+  assert.ok(active, "缺少 .chat-outline button.active");
+  assert.ok(!/width:/.test(active[1]!), "选中状态不该改宽度（大小参差会破坏点列节奏）");
+  assert.ok(/background:\s*var\(--accent\)/.test(active[1]!), "选中状态要用主题强调色");
+}
