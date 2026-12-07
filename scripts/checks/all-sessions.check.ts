@@ -186,3 +186,46 @@ assert.equal(sessionProject(session({ title: "y", cwd: "" })), "未记录目录"
   assert.ok(item, "要有 .all-sessions-item 样式");
   assert.match(item[1]!, /padding-left: 20px/, "会话行要缩进，看得出从属于上面的目录");
 }
+
+/**
+ * 浮层里要能直接删会话、在某个目录下开新会话 —— 这两个动作以前只能回左栏做。
+ * 删除走宿主 DeleteSession（移入回收站），和左栏右键删除是同一条路；
+ * 新建要先把那个项目打开，再走 workbench.newSession()。
+ */
+{
+  const here = new URL("../../packages/ui/src/", import.meta.url);
+  const vue = readFileSync(new URL("components/overlays/AllSessions.vue", here), "utf8");
+  const css = readFileSync(new URL("styles/components.css", here), "utf8");
+  assert.match(vue, /@click\.stop="removeSession\(item\)"/, "会话行要有删除按钮");
+  assert.match(vue, /await askConfirm\(\{/, "删除前要先确认（文件移入回收站）");
+  assert.match(vue, /workbench\.deleteSession\(item\.cwd, item\.path\)/, "删除要走宿主 DeleteSession");
+  assert.match(vue, /event\.key === "Delete"/, "Del 键也能删当前会话");
+  assert.match(vue, /@click\.stop="newSessionIn\(group\)"/, "目录行要有「在这里新建会话」");
+  assert.match(
+    vue,
+    /await workbench\.open\(group\.cwd\);[\s\S]{0,60}await workbench\.newSession\(\);/,
+    "新建会话要先打开那个项目再新开",
+  );
+  assert.match(vue, /if \(sidebarUi\.confirm \|\| sidebarUi\.prompt \|\| sidebarUi\.menu\) return;/, "确认框开着时别把浮层也 Esc 掉");
+  assert.match(css, /\.all-sessions-remove \{[\s\S]*?opacity: 0;/, "删除按钮默认藏着，悬浮才出现");
+  assert.match(css, /\.all-sessions-item:hover \.all-sessions-remove/, "悬浮会话行才露出删除按钮");
+  assert.match(css, /\.all-sessions-item\.active \.all-sessions-remove/, "键盘选中的那一行也常显删除按钮");
+  assert.match(css, /\.all-sessions-group-head:hover \.all-sessions-new/, "悬浮目录行才露出新建按钮");
+}
+
+/**
+ * 从浮层里弹确认框（删除会话）时，确认框必须压在浮层上面。
+ * 两者原来都是 z-index: 100，靠 DOM 顺序决定谁在上面；「全部对话」挂在
+ * TaskOverlays 之后，于是确认框被压在下面、按钮点不到。
+ */
+{
+  const uiRoot = new URL("../../packages/ui/src/", import.meta.url);
+  const css = readFileSync(new URL("styles/components.css", uiRoot), "utf8");
+  const backdrop = css.match(/\.modal-backdrop\s*\{([^}]*)\}/);
+  assert.ok(backdrop, "要有 .modal-backdrop 样式");
+  const z = Number(backdrop[1]!.match(/z-index:\s*(\d+)/)?.[1]);
+  const overlayZ = Number(css.match(/\.overlay\s*\{[\s\S]*?z-index:\s*(\d+)/)?.[1]);
+  const settingsZ = Number(readFileSync(new URL("styles/settings.css", uiRoot), "utf8").match(/\.settings-overlay\s*\{[\s\S]*?z-index:\s*(\d+)/)?.[1]);
+  assert.ok(z > overlayZ, `确认框（${z}）要压在浮层（${overlayZ}）上面`);
+  assert.ok(z > settingsZ, `确认框（${z}）要压在设置页（${settingsZ}）上面`);
+}
