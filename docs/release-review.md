@@ -26,7 +26,7 @@
 - [ ] `package-lock.json` 与 `packages/ui/package-lock.json` 都已提交（CI 使用 `npm ci`）。
 - [ ] `go.mod` / `go.sum` 已提交；Go 版本不低于 `go.mod` 里的 `go` 指令（当前 1.27.3）。
 - [ ] `npm audit` 与 `npm audit --prefix packages/ui` 均无 high / critical；构建期 `mygo-cli` 的 moderate 视情况在 Release 说明中注明。
-- [ ] `mygo` 与 `mygo-runtime` 版本一致（当前 `0.9.1`）；升级 MyGo 后重跑窗口、PTY、打包三节。
+- [ ] `mygo` 与 `mygo-runtime` 版本一致（当前 `1.0.0-beta.6`）；升级 MyGo 后重跑窗口、PTY、打包三节。
 - [ ] 没有残留 Electron / `node-pty` 依赖：`rg '"electron"|node-pty' package.json packages/ui/package.json` 应为空。
 
 ## 2. 静态与单元回归

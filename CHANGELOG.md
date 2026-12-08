@@ -5,6 +5,14 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 变更
+
+- **MyGo 从 0.9.1 升到 1.0.0-beta.6**（`go.mod` 的 `github.com/egoist/mygo`、`mygo-cli`、`mygo-runtime` 三处一起对齐）。1.0 还没有正式版，`v1.0.0-beta.6` 是目前最新的 tag（2026-12-08 发布），`npm dist-tag latest` 也指向它。
+  - 生成的绑定从 `call("Host.X", …)` 改成 `bind<参数, 返回值>("Host.X", …)`，返回的类型仍是可调用的 `Cancellable`（调用即返回 `Promise`），所以界面侧的 `Host.xxx(...)` 写法一行都不用改；手写的 `mygo/host.ts` 继续用 `call`（1.0 仍然导出）。
+  - 校验：`go build ./...`、`go vet ./...`、`go test ./...`（88 通过）、`npm run check`（64/64）、`npx mygo build` 全通过；`PI_DESKTOP_SMOKE=1` 跑完 7 项探针（窗口 / PTY / 一次性命令 / 真实 prompt / 界面 / 设置 / 临时 git 仓库）也全通过。
+
 ## [0.9.15] - 2026-12-07
 
 ### 新增

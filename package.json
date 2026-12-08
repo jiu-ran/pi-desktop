@@ -27,14 +27,13 @@
     "check:syntax": "node scripts/checks/syntax.mjs",
     "icons:build": "node scripts/build-icons.mjs"
   },
-  "dependencies": {},
   "devDependencies": {
     "@lezer/markdown": "^1.8.1",
     "@types/node": "^25.6.0",
-    "mygo-cli": "0.9.1",
+    "mygo-cli": "1.0.0-beta.6",
     "typescript": "^7.0.2"
   },
   "allowScripts": {
-    "mygo-cli@0.9.1": true
+    "mygo-cli@1.0.0-beta.6": true
   }
 }
