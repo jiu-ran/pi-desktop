@@ -25,6 +25,10 @@ func main() {
 	}
 
 	host.ConfigureLogs()
+	// macOS / Linux 从图形界面启动时拿到的是默认 PATH，用户 shell 里配的
+	// nvm、pnpm、volta、~/.local/bin 都不在里面。先把登录 shell 的 PATH 并进来，
+	// 再去找 pi 与 node，否则会出现「终端里 pi 好好的、桌面端说找不到」。
+	host.EnrichPATHFromLoginShell()
 	configureAppMenu()
 	h := host.New()
 	h.LogEvent("info", "main", "Pi Desktop 宿主启动")

@@ -7,11 +7,19 @@
 
 ## [未发布]
 
+### 修复
+
+- **macOS / Linux 上「终端里能跑 pi，桌面端却说没识别到」**：从 Finder、Dock 或桌面菜单启动的应用拿到的是系统默认 PATH（`/usr/bin:/bin:…`），用户 shell 里配的 nvm / pnpm / volta / asdf / `~/.local/bin` 一条都不在，所以「明明配好了 PATH」也没用。
+  - 启动早期问一次登录 shell（`$SHELL -ilc`，5 秒超时，只取 stdout 里最后一行像 PATH 的输出）要 PATH，把缺的目录并进进程环境；之后找 pi、找 node、启动 pi 子进程、终端都共用这一份。已在 PATH 里的目录不重复加，系统目录也不会被用户的同名目录顶掉。
+  - 候选落点补齐 macOS / Linux 的真实安装位置：`~/Library/pnpm`、`~/.local/share/pnpm`、`~/.npm-global/bin`、`~/.volta/bin`、`~/.asdf/shims`，以及 nvm 下各个 node 版本的 `bin`（按版本号新的在前）。
+  - `node` 也做同样的兜底：npm 装的 pi 是 `#!/usr/bin/env node` 脚本，PATH 里没有 node 时连 `pi --version` 都跑不起来，看起来就像「pi 坏了」。
+  - 设置 → Pi CLI 的「Pi 路径」徽章改成只描述**真正生效的来源**：以前只看有没有手动路径，没识别到 pi 时也挂着绿色的「自动识别」，和下面那行「未在 PATH 中识别到 pi」自相矛盾。现在没找到是红色的「未识别」，指针悬停可看到宿主给的原因（找过哪些目录、为什么跑不起来）。
+
 ### 变更
 
 - **MyGo 从 0.9.1 升到 1.0.0-beta.6**（`go.mod` 的 `github.com/egoist/mygo`、`mygo-cli`、`mygo-runtime` 三处一起对齐）。1.0 还没有正式版，`v1.0.0-beta.6` 是目前最新的 tag（2026-12-08 发布），`npm dist-tag latest` 也指向它。
   - 生成的绑定从 `call("Host.X", …)` 改成 `bind<参数, 返回值>("Host.X", …)`，返回的类型仍是可调用的 `Cancellable`（调用即返回 `Promise`），所以界面侧的 `Host.xxx(...)` 写法一行都不用改；手写的 `mygo/host.ts` 继续用 `call`（1.0 仍然导出）。
-  - 校验：`go build ./...`、`go vet ./...`、`go test ./...`（88 通过）、`npm run check`（64/64）、`npx mygo build` 全通过；`PI_DESKTOP_SMOKE=1` 跑完 7 项探针（窗口 / PTY / 一次性命令 / 真实 prompt / 界面 / 设置 / 临时 git 仓库）也全通过。
+  - 校验：`go build ./...`、`go vet ./...`、`go test ./...`（92 通过）、`npm run check`（65/65）、`npx mygo build` 全通过；`PI_DESKTOP_SMOKE=1` 跑完 7 项探针（窗口 / PTY / 一次性命令 / 真实 prompt / 界面 / 设置 / 临时 git 仓库）也全通过。
 
 ## [0.9.15] - 2026-12-07
 

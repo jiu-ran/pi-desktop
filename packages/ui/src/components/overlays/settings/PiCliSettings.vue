@@ -26,6 +26,23 @@ const piUpdateStatus = computed(() => {
 const piPathDraft = ref(appSettings.piCustomPath);
 const piPathEditing = ref(false);
 
+/**
+ * 「Pi 路径」右侧的徽章只描述**当前真正生效的来源**。
+ * 以前只看 piCustomPath 是否为空：没识别到 pi 时也写着绿色的「自动识别」，
+ * 像是「已经自动找到了」，但下面那行说的是「未在 PATH 中识别到 pi」。
+ */
+const piPathPill = computed(() => {
+  if (appSettings.piCustomPath) return { tone: "warn", label: "手动指定" };
+  if (!state.pi.found) return { tone: "err", label: "未识别" };
+  return { tone: "ok", label: "自动识别" };
+});
+
+/** 识别失败时把宿主给出的原因挂成悬浮提示，界面那行文案保持短。 */
+const piPathHint = computed(() => {
+  if (state.pi.path) return "";
+  return state.pi.error || "未在 PATH 中识别到 pi，可手动指定";
+});
+
 async function checkPiUpdateNow(): Promise<void> {
   const result = await workbench.checkPiUpdate(appSettings.piCustomPath || undefined);
   if (!state.pi.found) return;
@@ -130,14 +147,14 @@ onMounted(() => {
     <div class="settings-row">
       <div class="settings-row-info">
         <strong>Pi 路径</strong>
-        <span v-if="!piPathEditing">
+        <span v-if="!piPathEditing" :title="piPathHint">
           {{ state.pi.path || "未在 PATH 中识别到 pi，可手动指定" }}
           <template v-if="state.pi.path && state.pi.source">（{{ state.pi.source }}）</template>
         </span>
         <span v-else>{{ appSettings.piCustomPath ? "正在使用手动路径，探活成功后替换" : "默认使用 PATH 自动识别，探活成功后才会保存" }}</span>
       </div>
-      <span v-if="!piPathEditing" class="settings-status-pill" :class="appSettings.piCustomPath ? 'warn' : 'ok'">
-        {{ appSettings.piCustomPath ? "手动指定" : "自动识别" }}
+      <span v-if="!piPathEditing" class="settings-status-pill" :class="piPathPill.tone" :title="piPathHint">
+        {{ piPathPill.label }}
       </span>
       <div style="display: flex; gap: 6px; flex: none;">
         <button type="button" class="btn ghost small" :disabled="!state.pi.path" @click="copyPiPath">复制</button>

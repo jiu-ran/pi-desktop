@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -294,7 +295,7 @@ func probePiVersion(bin string) string {
 	// 允许直接指定 JS 入口（dist/cli.js 或官方安装器的 pi-launcher.js）：
 	// 这类路径自己不能执行，得用 node 拉起来。
 	if strings.HasSuffix(strings.ToLower(bin), ".js") {
-		node := findExecutableOnPath("node")
+		node := findNodeBinary()
 		if node == "" {
 			return ""
 		}
@@ -318,6 +319,12 @@ type piCandidate struct {
 	Source string
 }
 
+// dirCandidate 是一个「可能装着命令行工具」的目录，Source 只在界面与日志里用。
+type dirCandidate struct {
+	Dir    string
+	Source string
+}
+
 // piKnownCandidates 列出各安装方式的落盘位置，按可信度排序。
 //
 // Pi 官方支持五种装法（pi.dev 的安装脚本、npm、pnpm、bun、Nix），落点各不相同：
@@ -329,10 +336,6 @@ type piCandidate struct {
 // PATH 里没有时逐个探活，避免「装好了但桌面端看不到」——Windows 的 PATH 是
 // 登录时继承的，装完 pi 不注销就不会出现在已运行的资源管理器里。
 func piKnownCandidates(skip string) []piCandidate {
-	type dirCandidate struct {
-		Dir    string
-		Source string
-	}
 	dirs := []dirCandidate{{Dir: filepath.Join(agentDirPath(), "bin"), Source: "官方安装器"}}
 	home, _ := os.UserHomeDir()
 	if isWindows() {
@@ -350,15 +353,7 @@ func piKnownCandidates(skip string) []piCandidate {
 			dirCandidate{Dir: filepath.Join(home, ".local", "bin"), Source: "用户 bin"},
 		)
 	} else {
-		dirs = append(dirs,
-			dirCandidate{Dir: filepath.Join(home, ".local", "bin"), Source: "用户 bin"},
-			dirCandidate{Dir: filepath.Join(home, "bin"), Source: "用户 bin"},
-			dirCandidate{Dir: filepath.Join(home, ".bin"), Source: "用户 bin"},
-			dirCandidate{Dir: filepath.Join(home, ".bun", "bin"), Source: "bun 全局"},
-			dirCandidate{Dir: filepath.Join(home, ".nix-profile", "bin"), Source: "Nix"},
-			dirCandidate{Dir: "/opt/homebrew/bin", Source: "Homebrew"},
-			dirCandidate{Dir: "/usr/local/bin", Source: "系统 bin"},
-		)
+		dirs = append(dirs, piUnixCandidateDirs(home)...)
 	}
 	names := []string{"pi"}
 	if isWindows() {
@@ -384,6 +379,93 @@ func piKnownCandidates(skip string) []piCandidate {
 		}
 	}
 	return out
+}
+
+// piUnixCandidateDirs 是 macOS / Linux 上各种装法的落点。
+// 顺序即优先级：官方安装器 > 用户 bin > 包管理器全局目录 > 系统目录。
+// 不能只靠 PATH：从 Finder / 桌面菜单启动的进程拿到的是 launchd / desktop entry
+// 的默认 PATH，nvm、pnpm、volta、asdf 这些都不会在里面。
+func piUnixCandidateDirs(home string) []dirCandidate {
+	dirs := []dirCandidate{
+		{Dir: filepath.Join(home, ".local", "bin"), Source: "用户 bin"},
+		{Dir: filepath.Join(home, "bin"), Source: "用户 bin"},
+		{Dir: filepath.Join(home, ".bin"), Source: "用户 bin"},
+		// npm 全局：Homebrew 的 node 落在 /opt/homebrew/bin（下面还有），
+		// 有人手动把 npm prefix 设成 ~/.npm-global。
+		{Dir: filepath.Join(home, ".npm-global", "bin"), Source: "npm 全局"},
+		// pnpm：macOS 默认 ~/Library/pnpm，Linux 的 pnpm home 在 ~/.local/share/pnpm。
+		{Dir: filepath.Join(home, "Library", "pnpm"), Source: "pnpm 全局"},
+		{Dir: filepath.Join(home, ".local", "share", "pnpm"), Source: "pnpm 全局"},
+		{Dir: filepath.Join(home, ".volta", "bin"), Source: "Volta"},
+		{Dir: filepath.Join(home, ".asdf", "shims"), Source: "asdf"},
+		{Dir: filepath.Join(home, ".bun", "bin"), Source: "bun 全局"},
+		{Dir: filepath.Join(home, ".nix-profile", "bin"), Source: "Nix"},
+	}
+	for _, dir := range nvmNodeBins(home) {
+		dirs = append(dirs, dirCandidate{Dir: dir, Source: "nvm"})
+	}
+	dirs = append(dirs,
+		dirCandidate{Dir: "/opt/homebrew/bin", Source: "Homebrew"},
+		dirCandidate{Dir: "/usr/local/bin", Source: "系统 bin"},
+	)
+	return dirs
+}
+
+// nvmNodeBins 列出 nvm 下各个 node 版本的 bin 目录（新的在前）。
+// nvm 的目录名就是版本号（v22.19.0），按 nvm 的 `nvm current` 习惯
+// 从新到旧列出，找到第一个能跑的就算数。
+func nvmNodeBins(home string) []string {
+	root := filepath.Join(home, ".nvm", "versions", "node")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	names := []string{}
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "v") {
+			continue
+		}
+		if !isDir(filepath.Join(root, entry.Name(), "bin")) {
+			continue
+		}
+		names = append(names, entry.Name())
+	}
+	sort.Slice(names, func(i, j int) bool { return compareVersions(strings.TrimPrefix(names[i], "v"), strings.TrimPrefix(names[j], "v")) > 0 })
+	out := []string{}
+	for _, name := range names {
+		out = append(out, filepath.Join(root, name, "bin"))
+	}
+	return out
+}
+
+func isDir(target string) bool {
+	info, err := os.Stat(target)
+	return err == nil && info.IsDir()
+}
+
+// findNodeBinary 找 node：先看 PATH，再看各版本管理器与包管理器的默认目录。
+// npm 装的 pi 是一个 `#!/usr/bin/env node` 的脚本，PATH 里没有 node
+// 时连 `pi --version` 都跑不起来，看起来就像「pi 坏了」。
+func findNodeBinary() string {
+	if found := findExecutableOnPath("node"); found != "" {
+		return found
+	}
+	home, _ := os.UserHomeDir()
+	dirs := []string{
+		filepath.Join(home, ".volta", "bin"),
+		filepath.Join(home, ".asdf", "shims"),
+		filepath.Join(home, ".nix-profile", "bin"),
+		filepath.Join(home, ".bun", "bin"),
+	}
+	dirs = append(dirs, nvmNodeBins(home)...)
+	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+	for _, dir := range dirs {
+		candidate := filepath.Join(dir, "node")
+		if isFile(candidate) {
+			return candidate
+		}
+	}
+	return ""
 }
 
 func piCandidateDirsLabel() string {
@@ -440,7 +522,7 @@ func resolvePiCommand(customPath string) (PiCommand, PiLocation, error) {
 	}
 	entry := piCliEntryFromExecutable(located.Path)
 	if entry != "" {
-		node := findExecutableOnPath("node")
+		node := findNodeBinary()
 		if node == "" {
 			return PiCommand{}, located, errString("找到了 Pi 的 JS 入口，但没有找到 Node.js。请安装 Node.js 22.19 或更新版本（Pi 需要用它运行）")
 		}

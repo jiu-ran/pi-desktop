@@ -199,6 +199,8 @@ export function createWorkbench({ host, bus, beforeRemoveWorkspace = async () =>
       path: "",
       // 这条 pi 是怎么找到的：PATH / 官方安装器 / npm 全局 / 手动指定 …
       source: "",
+      // 没找到时宿主给出的原因（找过哪些目录、为什么跑不起来），设置页鼠标悬停可看
+      error: "",
       latest: "",
       updateAvailable: false,
       checking: false,
@@ -660,6 +662,7 @@ export function createWorkbench({ host, bus, beforeRemoveWorkspace = async () =>
         version: pi.version ?? "",
         path: pi.path ?? "",
         source: pi.source ?? "",
+        error: pi.error ?? "",
         checked: true,
       };
       bus.emit("pi:located", { ...state.pi });
@@ -2319,8 +2322,9 @@ function routeEvent(ws: WorkspaceState, thread: SessionThreadState, event: any):
       ...state.pi,
       found: Boolean(pi.found),
       version: pi.version ?? "",
-      path: pi.path ?? customPath,
+      path: pi.path ?? "",
       source: pi.source ?? "",
+      error: pi.error ?? "",
       checked: true,
     };
     bus.emit("pi:located", { ...state.pi });
